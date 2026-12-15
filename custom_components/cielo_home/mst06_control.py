@@ -9,10 +9,16 @@ def check_device(device):
     test = device.get("equipmentTest") or {}
     if not is_mst06(device) or not device.get("macAddress"):
         raise ValueError("Missing MST06 identity")
-    if any(str(device.get(k)) != expected for k, expected in (
+    for field, expected in (
         ("deviceStatus", "1"), ("isEquipmentConfigured", "1"), ("isUpdatingFw", "0")
-    )) or str(test.get("isTestInprogress")) != "0":
-        raise ValueError("Thermostat not ready")
+    ):
+        if str(device.get(field)) != expected:
+            raise ValueError(f"Thermostat not ready: check {field}")
+    flag = str(test.get("isTestInprogress")) if isinstance(test, dict) else ""
+    if flag == "1":
+        raise ValueError("Cielo reports an equipment test in progress. No command sent.")
+    if flag != "0":
+        raise ValueError("Equipment test status unavailable. No command sent.")
     if any(str(prefs.get(k)) != "0" for k in ("isLock", "isPinLock")):
         raise ValueError("Thermostat locked or lock state unavailable")
     if str(device.get("isFaren")) not in ("0", "1"):

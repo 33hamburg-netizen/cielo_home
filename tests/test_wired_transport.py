@@ -102,3 +102,16 @@ class TestTransport(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HAError):
             await self.entity.async_set_temperature(temperature=68)
         self.socket.send_json.assert_not_awaited()
+
+    async def test_equipment_test_blocks_even_with_old_timestamp(self):
+        device = sample()
+        self.api.async_get_thermostats.return_value = [device]
+        for status, reason in (
+            ({"testStartedAt": 1000, "isTestInprogress": 1}, "equipment test in progress"),
+            ({}, "test status unavailable"),
+            (None, "test status unavailable"),
+        ):
+            device["equipmentTest"] = status
+            with self.assertRaisesRegex(HAError, reason):
+                await self.entity.async_set_temperature(temperature=68)
+            self.socket.send_json.assert_not_awaited()
