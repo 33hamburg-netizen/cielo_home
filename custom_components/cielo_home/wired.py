@@ -3,7 +3,7 @@
 from datetime import timedelta
 import logging
 
-from homeassistant.components.climate import ClimateEntity, HVACAction, HVACMode
+from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACAction, HVACMode
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import callback
@@ -99,7 +99,7 @@ class WiredClimate(WiredEntity, ClimateEntity):
     """Expose telemetry without enabling any IR or thermostat commands."""
 
     _attr_name = None
-    _attr_supported_features = 0
+    _attr_supported_features = ClimateEntityFeature(0)
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.COOL, HVACMode.HEAT_COOL]
     _enable_turn_on_off_backwards_compatibility = False
 
