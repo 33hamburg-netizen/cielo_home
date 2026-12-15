@@ -146,3 +146,38 @@ class TestDashboard(unittest.TestCase):
         for kind in ("equipmentSettings", "thresholdSettings", "aux", "preferences"):
             with self.assertRaises(ValueError):
                 control.build_action(sample(), "owner", 1, kind, 0)
+
+
+class TestHistoricalRecord(unittest.TestCase):
+    def setUp(self):
+        from hashlib import sha256
+        self.d = sample()
+        self.d["equipmentTest"] = {"isTestInprogress": 1, "testStartedAt": 1700000000}
+        self.d["preferences"].update(modeTimestamp=1701000000,
+                                     equipmentStatusTimestamp=1702000000, timestamp=1702001000)
+        digest = sha256(b"sample:1700000000").hexdigest()
+        self.enterContext(patch.object(control, "CONFIRMED_HISTORY", digest))
+
+    def test_only_operating_message(self):
+        before = deepcopy(self.d)
+        msg = control.build_action(self.d, "owner", 1702001100, "target", 68)
+        self.assertEqual(msg["action"], "thermostatActions")
+        self.assertEqual(msg["action_string"].split(",")[3], "68.0")
+        self.assertEqual(self.d, before)
+
+    def test_wrong_record_or_missing_evidence(self):
+        for field, value in (("deviceId", "other"), ("testStartedAt", 1700000001),
+                             ("testStartedAt", None), ("modeTimestamp", 1699000000),
+                             ("equipmentStatusTimestamp", 0), ("timestamp", 1900000000),
+                             ("timestamp", None), ("isLock", 1), ("isUpdatingFw", 1)):
+            d = deepcopy(self.d)
+            target = d if field in d else d["equipmentTest"] if field == "testStartedAt" else d["preferences"]
+            target[field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                control.build_action(d, "owner", 1702001100, "target", 68)
+
+    def test_recent_record_even_if_acknowledged(self):
+        self.d["preferences"].update(modeTimestamp=1700000100,
+                                     equipmentStatusTimestamp=1700000200, timestamp=1700000300)
+        with self.assertRaises(ValueError):
+            control.build_action(self.d, "owner", 1700000400, "target", 68)

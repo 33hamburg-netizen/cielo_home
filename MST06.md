@@ -37,3 +37,26 @@ backs up the component outside custom_components before replacing files.
 It does not restart Home Assistant. To roll back this upgrade, restore
 wired.py from that backup and remove only the newly added mst06_control.py,
 then check configuration and restart Core at a suitable time.
+
+## Equipment test records
+
+The Cielo dashboard build inspected has separate test and normal-control
+paths. Its normal message builder does not reference isTestInprogress.
+That is not proof that a reported test has ended. This integration blocks
+controls on a positive or unknown test flag by default.
+
+Only after independently verifying that no test or service session is active,
+the owner may acknowledge one historical record locally. The optional
+update-mst06-controls.sh migration targets the first control preview only.
+It takes the lowercase SHA-256 digest of the UTF-8 deviceId, a colon and
+the decimal testStartedAt in seconds, with no trailing newline. Never publish
+the ID, digest or raw response. The installer asks for confirmation and backs
+up the component. Restore mst06_control.py from that backup to revoke the
+acknowledgement and restart Core to load the original file.
+
+Only the identical record qualifies, with a start at least seven days old
+and later mode and equipment timestamps. Seven days is a local precaution,
+not a manufacturer timeout. An updated start, unknown state or missing evidence
+blocks the request. This cannot detect a new test if the cloud returns an
+unchanged stale record. Do not use during testing or servicing. Nothing marks
+a test complete or changes equipment settings on the server or device.

@@ -1,9 +1,37 @@
 """Validate MST06 requests against fresh device data without modifying settings."""
 
+from hashlib import sha256
+
 from .mst06 import is_mst06, number
 
 
-def check_device(device):
+# Empty by default. The local installer can bind an owner-confirmed historical
+# record to one device and one test start. Never send a test completion command.
+CONFIRMED_HISTORY = ""
+
+
+def confirmed_history(device, now):
+    """Require a specific acknowledgement and evidence of later operation."""
+    test = device.get("equipmentTest")
+    if not CONFIRMED_HISTORY or not isinstance(test, dict) or not isinstance(now, int):
+        return False
+    started = test.get("testStartedAt")
+    prefs = device.get("preferences") or {}
+    mode = prefs.get("modeTimestamp")
+    status = prefs.get("equipmentStatusTimestamp")
+    report = prefs.get("timestamp")
+    if not all(type(v) is int for v in (started, mode, status, report)):
+        return False
+    # These are conservative local checks, not a vendor-defined test timeout.
+    if not (0 < started < min(mode, status) and max(mode, status) <= report <= now + 300):
+        return False
+    if now - started < 7 * 86400:
+        return False
+    record = f"{device['deviceId']}:{started}".encode()
+    return sha256(record).hexdigest() == CONFIRMED_HISTORY
+
+
+def check_device(device, now=None):
     """Reject missing or unsafe state before constructing any command."""
     prefs = device.get("preferences") or {}
     test = device.get("equipmentTest") or {}
@@ -16,8 +44,9 @@ def check_device(device):
             raise ValueError(f"Thermostat not ready: check {field}")
     flag = str(test.get("isTestInprogress")) if isinstance(test, dict) else ""
     if flag == "1":
-        raise ValueError("Cielo reports an equipment test in progress. No command sent.")
-    if flag != "0":
+        if not confirmed_history(device, now):
+            raise ValueError("Cielo reports an equipment test in progress. No command sent.")
+    elif flag != "0":
         raise ValueError("Equipment test status unavailable. No command sent.")
     if any(str(prefs.get(k)) != "0" for k in ("isLock", "isPinLock")):
         raise ValueError("Thermostat locked or lock state unavailable")
@@ -92,7 +121,7 @@ def _integer(value):
 
 def build_action(device, user_id, timestamp, kind, value):
     """Build one dashboard operating message. Never include installer settings."""
-    check_device(device)
+    check_device(device, timestamp)
     if not user_id or str(device.get("isSharedDevice")) != "0" or device.get("ownerId") not in (None, "", "-1"):
         raise ValueError("Use an owner account for thermostat controls")
     prefs = device["preferences"]
