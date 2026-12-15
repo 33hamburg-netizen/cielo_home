@@ -60,3 +60,83 @@ def supports_accessory(device):
         raise ValueError("Missing thermostat firmware versions")
     a, b = (int(v.replace(".", "")) for v in versions)
     return a >= 125 and b >= 122
+
+
+MODES = ("off", "heat", "cool", "heat_cool")
+FANS = {"auto": 2, "on": 1}
+
+
+def available_modes(device):
+    kind = str((device.get("equipmentSettings") or {}).get("equipmentType"))
+    return {"1": MODES, "2": MODES[:2], "3": ("off", "cool"),
+            "4": MODES, "5": MODES}.get(kind, ("off",))
+
+
+def fan_available(device):
+    wires = str((device.get("equipmentSettings") or {}).get("selectedWires", ""))
+    slots = wires.strip("[]").split(",")
+    return len(slots) >= 8 and any(slots[i].strip() == "1" for i in (3, 7))
+
+
+def _integer(value):
+    if not str(value).isascii() or not str(value).isdigit():
+        raise ValueError("Incomplete thermostat status")
+    return int(value)
+
+
+def build_action(device, user_id, timestamp, kind, value):
+    """Build one dashboard operating message. Never include installer settings."""
+    check_device(device)
+    if not user_id or str(device.get("isSharedDevice")) != "0" or device.get("ownerId") not in (None, "", "-1"):
+        raise ValueError("Use an owner account for thermostat controls")
+    prefs = device["preferences"]
+    if any(_integer(prefs.get(k)) for k in ("activePresetId", "holdSettingsActive")):
+        raise ValueError("Active preset or hold: use the vendor app")
+    mode = _integer(prefs.get("mode"))
+    allowed = available_modes(device)
+    if mode >= len(MODES) or MODES[mode] not in allowed or len(allowed) == 1:
+        raise ValueError("Unsupported equipment or operating mode")
+    manual = prefs.get("manualSettings") or {}
+    targets = [setpoint(device, side, manual.get(key)) for side, key in (
+        ("heat", "heatSetPoint"), ("cool", "coolSetPoint"),
+        ("heat", "autoHeatSetPoint"), ("cool", "autoCoolSetPoint"),
+    )]
+    fan = _integer(prefs.get("fan"))
+    if fan not in (0, 1, 2):
+        raise ValueError("Timed fan active or fan state unknown")
+    if kind == "mode" and value in allowed:
+        mode = MODES.index(value)
+        action_id = 2
+    elif kind == "target" and mode in (1, 2):
+        targets[mode - 1] = setpoint(device, MODES[mode], value)
+        action_id = 3
+    elif kind == "range" and mode == 3:
+        low, high = value
+        targets[2:] = [setpoint(device, "heat", low), setpoint(device, "cool", high)]
+        action_id = 3
+    elif kind == "fan" and value in FANS and fan_available(device):
+        fan = FANS[value]
+        action_id = 4
+    else:
+        raise ValueError("Unsupported request in current thermostat mode")
+    if mode == 3:
+        checked_range(prefs, *targets[2:])
+    fields = ["S", 0, mode, *targets, fan,
+              _integer(prefs.get("customFanDuration")), _integer(prefs.get("fanTimerDuration")),
+              0, _integer(prefs.get("holdTimeHours")), _integer(prefs.get("equipmentStatus")),
+              0, 0, 0, action_id]
+    if supports_accessory(device):
+        fields.extend([_integer(prefs.get("humidity")), 0])
+    return {
+        "action": "thermostatActions", "deviceTypeVersion": "MST06",
+        "user_id": user_id, "mac_address": device["macAddress"],
+        "connection_source": _integer(device.get("connectionSource")),
+        "application_version": "1.6.1", "action_string": ",".join(map(str, fields)) + ",",
+        "mid": "WEB", "ts": timestamp,
+    }
+
+
+def matches(state, kind, value):
+    if kind == "range":
+        return (state.get("low"), state.get("high")) == tuple(value)
+    return state.get(kind) == value

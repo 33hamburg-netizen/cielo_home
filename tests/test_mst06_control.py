@@ -75,3 +75,74 @@ class TestRequests(unittest.TestCase):
             self.assertEqual(control.supports_accessory({"fwVersion": fw}), expected)
         with self.assertRaises(ValueError):
             control.supports_accessory({})
+
+
+def sample():
+    return {
+        "deviceType": "THERMOSTAT", "deviceTypeVersion": "MST06", "deviceId": "sample",
+        "macAddress": "000000000000", "connectionSource": 1, "fwVersion": "1.0.0,1.0.0",
+        "isSharedDevice": 0, "deviceStatus": 1, "isEquipmentConfigured": 1, "isUpdatingFw": 0,
+        "equipmentTest": {"isTestInprogress": 0}, "isFaren": 1,
+        "equipmentSettings": {"equipmentType": 4, "selectedWires": "[1,0,1,1,1,1,1,0,1,0]"},
+        "thresholdSettings": {"advancedThresholdSettings": {"compressorMinimumCycleOffTime": 5}},
+        "latEnv": {"temp": 67, "humidity": 60},
+        "preferences": {
+            "mode": 1, "equipmentStatus": 0, "equipmentPower": "off", "fanRunning": "off",
+            "isLock": 0, "isPinLock": 0, "activePresetId": 0, "holdSettingsActive": 0,
+            "holdTimeHours": 2, "humidity": "45", "customFanDuration": 0,
+            "fanTimerDuration": 15, "fan": 2, "heatLimit": "45:90", "coolLimit": "45:90",
+            "heatCoolDelta": "2", "manualSettings": {
+                "heatSetPoint": "67.0", "coolSetPoint": "75.0",
+                "autoHeatSetPoint": "64.0", "autoCoolSetPoint": "73.0",
+            },
+        },
+    }
+
+
+class TestDashboard(unittest.TestCase):
+    def test_message(self):
+        d = sample()
+        msg = control.build_action(d, "owner", 123, "target", 68)
+        self.assertEqual(msg, {
+            "action": "thermostatActions", "deviceTypeVersion": "MST06",
+            "user_id": "owner", "mac_address": "000000000000", "connection_source": 1,
+            "application_version": "1.6.1", "mid": "WEB", "ts": 123,
+            "action_string": "S,0,1,68.0,75.0,64.0,73.0,2,0,15,0,2,0,0,0,0,3,",
+        })
+        self.assertEqual(d, sample())
+
+    def test_modes_and_fan(self):
+        d = sample()
+        for i, mode in enumerate(("off", "heat", "cool", "heat_cool")):
+            fields = control.build_action(d, "owner", 123, "mode", mode)["action_string"].split(",")
+            self.assertEqual((fields[2], fields[16]), (str(i), "2"))
+        for name, code in (("on", "1"), ("auto", "2")):
+            fields = control.build_action(d, "owner", 123, "fan", name)["action_string"].split(",")
+            self.assertEqual((fields[7], fields[16]), (code, "4"))
+        d["equipmentSettings"]["selectedWires"] = "[]"
+        with self.assertRaises(ValueError):
+            control.build_action(d, "owner", 1, "fan", "on")
+
+    def test_auto_and_cool(self):
+        d = sample()
+        d["preferences"]["mode"] = 2
+        msg = control.build_action(d, "owner", 123, "target", 72)
+        self.assertEqual(msg["action_string"].split(",")[3:7], ["67.0", "72.0", "64.0", "73.0"])
+        d["preferences"]["mode"] = 3
+        d["fwVersion"] = "1.2.5,1.2.2"
+        msg = control.build_action(d, "owner", 123, "range", (65, 72))
+        self.assertEqual(msg["action_string"], "S,0,3,67.0,75.0,65.0,72.0,2,0,15,0,2,0,0,0,0,3,45,0,")
+        with self.assertRaises(ValueError):
+            control.build_action(d, "owner", 123, "range", (71, 72))
+
+    def test_blocked(self):
+        for k, v in (("activePresetId", 1), ("holdSettingsActive", 2), ("mode", 4),
+                     ("fan", 3), ("humidity", "45,0")):
+            d = sample()
+            d["fwVersion"] = "1.2.5,1.2.2"
+            d["preferences"][k] = v
+            with self.assertRaises(ValueError):
+                control.build_action(d, "owner", 1, "mode", "off")
+        for kind in ("equipmentSettings", "thresholdSettings", "aux", "preferences"):
+            with self.assertRaises(ValueError):
+                control.build_action(sample(), "owner", 1, kind, 0)

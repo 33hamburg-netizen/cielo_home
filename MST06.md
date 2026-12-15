@@ -1,25 +1,39 @@
-# MRCOOL MST06 read-only preview
+# MRCOOL MST06 control preview
 
-Only THERMOSTAT records with deviceTypeVersion MST06 and a deviceId use
-this path. The integration reads /web/devices once per minute per account
-with a wired thermostat. IR controls and appliance metadata remain separate.
-No thermostat commands, installer settings, thresholds or wiring are written.
+This branch adds experimental owner controls to the wired MST06 climate
+entity. It is independent of SmartThings. No automations are installed.
+The sensor entities remain read-only. The controls have been tested with
+offline fixtures and simulated cloud replies. Live writes remain unverified.
 
-The climate entity shows selected mode, humidity, temperature and action.
-Separate sensors expose those measurements, equipment power and target.
-In heat/cool range mode inspect low and high on the climate entity.
-The single target is unknown in range mode and off. Offline devices and
-devices missing from a refresh become unavailable.
+The dashboard uses thermostatActions over its existing authenticated
+WebSocket. Mode, temperature and fan changes use action IDs 2, 3 and 4.
+The dashboard format echoes all four setpoints, status and fan timing.
+The controller fetches fresh state before sending and will reject changed
+targets or operating modes. It sends once and checks cloud state after
+2, 4 and 8 seconds. A timeout does not prove the change failed. Check the
+vendor app before trying again. Cloud confirmation does not verify relay state.
 
-Mode 1 (heat), status 0 with power and fan off (idle), Fahrenheit readings
-and manual heat setpoint were checked against a real device and HA.
-Mode 0/2/3 (off/cool/automatic), active status 1/2 (heat/cool), presets
-and Celsius still require field confirmation. The climate attributes include
-raw mode and equipment codes for comparison. Do not use this preview as
-an automation input until the relevant states are verified.
+* Heat and Cool accept a native target within the reported limits.
+* Heat/Cool (auto) requires both targets and the device's minimum separation.
+* Mode and setpoint must be changed separately. Off has no target.
+* Fan Auto and On are supported where the dashboard reports fan wiring.
+* Active holds, presets, timed fans, locks, unknown firmware formats, shared
+  devices and auxiliary mode can block requests. Scheduled transitions may
+  override manual changes. Use the manufacturer's app in those cases.
+* No equipment, threshold, compressor timing, humidity, wiring, schedule
+  or installer commands are sent. The thermostat controls equipment staging.
 
-Run offline checks with Python 3.11 or newer using
-`python3 -m unittest discover -s tests`. For live verification compare
-the new Cielo entities with the vendor display during normal operation.
-Keep existing integrations and automations in place. Do not post raw
-diagnostics, which may include credentials, PINs and identifying details.
+## Verification
+
+Run `python3 -m unittest discover -s tests` with Python 3.11 or newer.
+Before testing, compare the Cielo climate entity and sensor values with the
+thermostat. Leave existing automations connected to their current entities.
+Do not test by cycling modes or forcing the compressor. For the first write,
+use a normal planned change and verify it in the manufacturer app.
+
+The upgrade script is only for an existing MST06 read-only installation
+with the ClimateEntityFeature(0) fix. It checks the installed file and
+backs up the component outside custom_components before replacing files.
+It does not restart Home Assistant. To roll back this upgrade, restore
+wired.py from that backup and remove only the newly added mst06_control.py,
+then check configuration and restart Core at a suitable time.
