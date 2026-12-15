@@ -143,7 +143,10 @@ def build_action(device, user_id, timestamp, kind, value):
         mode = MODES.index(value)
         action_id = 2
     elif kind == "target" and mode in (1, 2):
-        targets[mode - 1] = setpoint(device, MODES[mode], value)
+        # The dashboard sends the edited Fahrenheit target as an integer,
+        # leaving the other three cloud setpoints in decimal notation.
+        edited = setpoint(device, MODES[mode], value)
+        targets[mode - 1] = edited.removesuffix(".0") if str(device["isFaren"]) == "1" else edited
         action_id = 3
     elif kind == "range" and mode == 3:
         low, high = value

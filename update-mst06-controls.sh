@@ -10,7 +10,7 @@ file=mst06_control.py
 verify() { echo "$1  $2" | sha256sum -c -; }
 verify 1c7fd6cf16cafef0020ae7b4675b95bcc3f272c88a990ed3a341176ac28f4879 "$dir/wired.py"
 verify cd83e0c77cf6bf003e88d7b5fe25f016ff490455a7c8cfd6da27d282c594eaa2 "$dir/$file"
-verify 5701f9bcf1ffedfabe1e5e1cfc4ca8e1aae5f81284481e73c67873eefa7d2a66 "$src/$file"
+verify 023272aa015c05214d949826c8de595f5f2eab174af1e25ee1420ec735d5827f "$src/$file"
 echo "Only proceed after confirming that this record is historical and no test or servicing is active."
 read -r -p "Type CONFIRM to acknowledge this specific test record: " reply
 [[ "$reply" == CONFIRM ]] || { echo "No files changed."; exit 1; }

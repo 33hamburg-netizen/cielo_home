@@ -107,9 +107,17 @@ class TestDashboard(unittest.TestCase):
             "action": "thermostatActions", "deviceTypeVersion": "MST06",
             "user_id": "owner", "mac_address": "000000000000", "connection_source": 1,
             "application_version": "1.6.1", "mid": "WEB", "ts": 123,
-            "action_string": "S,0,1,68.0,75.0,64.0,73.0,2,0,15,0,2,0,0,0,0,3,",
+            "action_string": "S,0,1,68,75.0,64.0,73.0,2,0,15,0,2,0,0,0,0,3,",
         })
         self.assertEqual(d, sample())
+
+    def test_dashboard_fahrenheit_increment(self):
+        device = sample()
+        device["preferences"]["manualSettings"].update(
+            coolSetPoint="74.0", autoCoolSetPoint="72.0"
+        )
+        msg = control.build_action(device, "owner", 123, "target", 68.0)
+        self.assertEqual(msg["action_string"], "S,0,1,68,74.0,64.0,72.0,2,0,15,0,2,0,0,0,0,3,")
 
     def test_modes_and_fan(self):
         d = sample()
@@ -127,7 +135,7 @@ class TestDashboard(unittest.TestCase):
         d = sample()
         d["preferences"]["mode"] = 2
         msg = control.build_action(d, "owner", 123, "target", 72)
-        self.assertEqual(msg["action_string"].split(",")[3:7], ["67.0", "72.0", "64.0", "73.0"])
+        self.assertEqual(msg["action_string"].split(",")[3:7], ["67.0", "72", "64.0", "73.0"])
         d["preferences"]["mode"] = 3
         d["fwVersion"] = "1.2.5,1.2.2"
         msg = control.build_action(d, "owner", 123, "range", (65, 72))
@@ -162,7 +170,7 @@ class TestHistoricalRecord(unittest.TestCase):
         before = deepcopy(self.d)
         msg = control.build_action(self.d, "owner", 1702001100, "target", 68)
         self.assertEqual(msg["action"], "thermostatActions")
-        self.assertEqual(msg["action_string"].split(",")[3], "68.0")
+        self.assertEqual(msg["action_string"].split(",")[3], "68")
         self.assertEqual(self.d, before)
 
     def test_wrong_record_or_missing_evidence(self):
