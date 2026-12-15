@@ -19,6 +19,7 @@ from aiohttp import ClientSession, ClientWebSocketResponse, WSMsgType
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .mst06 import is_mst06
 from .const import (
     IOS_USER_AGENT,
     IOS_X_API_KEY,
@@ -541,6 +542,8 @@ class CieloHome:
 
         if devices is not None:
             for device in devices:
+                if is_mst06(device):
+                    continue
                 appliance_id: str = str(device["applianceId"])
                 if appliance_id in ("0", ""):
                     devicesNotSupported.append(device)
@@ -553,7 +556,7 @@ class CieloHome:
                         appliance_ids = appliance_ids + ","
                     appliance_ids = appliance_ids + str(appliance_id)
 
-            appliances = await self.async_get_thermostat_info(appliance_ids)
+            appliances = await self.async_get_thermostat_info(appliance_ids) if appliance_ids else []
 
             if len(devicesNotSupported) > 0:
                 for device in devicesNotSupported:
@@ -568,6 +571,8 @@ class CieloHome:
 
             # Attach appliance data to ALL devices, even those sharing the same appliance ID
             for device in devices:
+                if is_mst06(device):
+                    continue
                 device_appliance_id = device["applianceId"]
                 appliance_attached = False
                 for appliance in appliances:
@@ -624,7 +629,7 @@ class CieloHome:
                             ):
                                 devices = repjson["data"]["listDevices"]
                                 if _LOGGER.isEnabledFor(logging.DEBUG):
-                                    _LOGGER.debug("devices : %s", json.dumps(devices))
+                                    _LOGGER.debug("Received %d devices", len(devices))
                                 break
                             else:
                                 _LOGGER.warning(
@@ -660,7 +665,7 @@ class CieloHome:
             for device in devices:
                 try:
                     appliance_id: str = str(device.get("applianceId", ""))
-                    if appliance_id and appliance_id != "0":
+                    if is_mst06(device) or (appliance_id and appliance_id not in ("0", "None")):
                         devices_supported.append(device)
                     else:
                         _LOGGER.warning(

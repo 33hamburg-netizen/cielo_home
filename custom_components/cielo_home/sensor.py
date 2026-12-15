@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .cielohomedevice import CieloHomeDevice
 from .const import DOMAIN
 from .entity import CieloHomeEntity
+from .wired import WiredSensor
 
 ENTITY = "sensor"
 
@@ -26,6 +27,13 @@ async def async_setup_entry(
     """None."""
 
     entities = []
+    wired = hass.data[DOMAIN].get(config_entry.entry_id + "_wired")
+    if wired:
+        entities.extend(
+            WiredSensor(wired, key, field)
+            for key in wired.data
+            for field in ("temperature", "humidity", "target_temperature", "mode", "action", "equipment_power")
+        )
     cw_devices = hass.data[DOMAIN][config_entry.entry_id + "_devices"]
     for device in cw_devices:
         entity = CieloHomeSensorEntity(

@@ -15,6 +15,8 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from .cielohome import CieloHome
 from .cielohomedevice import CieloHomeDevice
 from .const import DOMAIN
+from .mst06 import is_mst06
+from .wired import coordinator_for, snapshot
 
 # For your initial PR, limit it to 1 platform.
 PLATFORMS: list[Platform] = [
@@ -71,7 +73,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except KeyError:
         pass
 
+    initial = snapshot(list_devices)
+    if initial:
+        hass.data[DOMAIN][entry.entry_id + "_wired"] = coordinator_for(hass, entry, api, initial)
+
     for device in list_devices:
+        if is_mst06(device):
+            continue
         cw_device = CieloHomeDevice(
             device,
             api,
@@ -92,6 +100,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await hass.data[DOMAIN][entry.entry_id].close()
+        hass.data[DOMAIN].pop(entry.entry_id + "_wired", None)
         hass.data[DOMAIN].pop(entry.entry_id)
         hass.data[DOMAIN].pop(entry.entry_id + "_devices")
 

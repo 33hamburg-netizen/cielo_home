@@ -39,6 +39,7 @@ from .const import (
     SWING_POSITION6_VALUE,
 )
 from .entity import CieloHomeEntity
+from .wired import WiredClimate
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,6 +59,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Cielo Home thermostat(s)."""
+    wired = hass.data[DOMAIN].get(config_entry.entry_id + "_wired")
+    if wired:
+        async_add_entities([WiredClimate(wired, key) for key in wired.data])
     cw_devices = hass.data[DOMAIN][config_entry.entry_id + "_devices"]
     for device in cw_devices:
         entity = CieloHomeThermostat(device)
